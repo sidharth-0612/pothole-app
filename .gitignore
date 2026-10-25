@@ -1,0 +1,38 @@
+# runtime data and secrets: never commit
+data/
+.env
+*.db
+weights/*.pt
+weights/*.onnx
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# generated test and tool output
+demo_data/*.mp4
+demo_data/*.pdf
+*_detected.mp4
+*_potholes/
+*_potholes.csv
+*_run.json
+
+# Personal recordings, GPS files, and local backups
+/drive.MOV
+/short.mp4
+/fake.gpx
+/backup_before_workflow_*/
+/source_review.txt
+/demo_data/
+
+# Local alternate website drafts
+/static/index_1.html
+/static/index_claude_new.html
+/static/index_latest.html
+/static/index_latest_new.html

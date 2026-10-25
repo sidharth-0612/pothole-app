@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pothole Watch</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --st-new:#8a99a3; --st-verified:#2457d6; --st-assigned:#7a54d6; --st-in_progress:#0f8a9d; --st-repaired:#0b6b4f; --st-rejected:#c2cbd0; --st-submitted:#d9902b; --st-rework:#c9364a;
+  --bg:#f1f4f3; --panel:#fff; --line:#d6dddf; --fg:#16212a; --muted:#566570;
+  --accent:#0b6b4f; --accent-fg:#fff; --accent-soft:#dcefe8; --route:#2457d6;
+  --large:#c62839; --medium:#d98200; --small:#6e8191;
+  --font:"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#101619; --panel:#182025; --line:#2b373e; --fg:#e6ecee; --muted:#93a2ab;
+  --accent:#3dbe95; --accent-fg:#06241a; --accent-soft:#17352c; --route:#7ea2ff;
+  --large:#ff6b7a; --medium:#f0a53a; --small:#9aaebd;
+  --st-new:#6f7f89; --st-verified:#7ea2ff; --st-assigned:#a692ff; --st-in_progress:#4cc3d6; --st-repaired:#3dbe95; --st-rejected:#3a4750; --st-submitted:#f0a53a; --st-rework:#ff6b7a; color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);font-variant-numeric:tabular-nums;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-bottom:48px}
+.wrap{max-width:1320px;margin:0 auto}
+h1,h2,h3{margin:0;font-weight:650}
+h2{font-size:19px;line-height:1.25}
+h3{font-size:15px}
+.muted{color:var(--muted)}
+.hint{color:var(--muted);font-size:13.5px;margin:6px 0 0}
+.lab{display:block;font-size:13px;font-weight:600;margin:14px 0 5px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{display:inline-block;white-space:nowrap;text-decoration:none;font-weight:600;font-size:14px;line-height:1.2;padding:9px 15px;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:6px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.small{padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+input[type=text],input[type=password],input[type=number],select{width:100%;padding:9px 10px;border:1px solid var(--line);background:var(--panel);border-radius:6px}
+input[type=file]{width:100%;font-size:13.5px;padding:6px 0;color:var(--muted)}
+input[type=file]::file-selector-button{font:600 13px var(--font);padding:6px 12px;margin-right:10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg);cursor:pointer}
+.err{color:var(--large);font-weight:600;margin-top:8px;font-size:14px}
+
+/* top bar */
+.bar{display:flex;gap:12px 20px;align-items:center;justify-content:space-between;padding-block:14px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{font-size:20px;letter-spacing:-.01em;white-space:nowrap}
+.me{display:flex;align-items:center;gap:12px;font-size:14px}
+.role{background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:12.5px;padding:2px 9px;border-radius:99px}
+
+/* layout */
+.grid{display:grid;gap:28px;margin-top:22px;grid-template-columns:1fr}
+@media(min-width:960px){.grid{grid-template-columns:292px 1fr;gap:36px}}
+.grid>*{min-width:0}
+#newbox:not([hidden])+section{margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+
+/* surveys */
+.sv{display:block;width:100%;text-align:left;border:0;border-radius:6px;background:none;padding:9px 10px;margin:2px -10px;width:calc(100% + 20px);cursor:pointer}
+.sv:hover{background:var(--accent-soft)}
+.sv[aria-current="true"]{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.sv b{display:block;font-weight:600}
+.sv .m{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;color:var(--muted);margin-top:1px}
+.badge{font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--line);color:var(--fg)}
+.badge.processing{background:var(--medium);color:#fff}
+.prog{height:5px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}.prog i{display:block;height:100%;background:var(--accent)}
+
+/* survey header */
+.head{display:flex;flex-wrap:wrap;gap:10px 20px;justify-content:space-between;align-items:flex-end;margin-bottom:14px}
+.head h2{font-size:24px;letter-spacing:-.01em}
+.facts{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:6px;font-size:14px;color:var(--muted)}
+.facts b{color:var(--fg);font-weight:600}
+
+/* map + video */
+.stage{display:grid;gap:18px;grid-template-columns:1fr}
+@media(min-width:1040px){.stage{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}}
+.stage>*{min-width:0}
+#map{height:min(64vh,600px);min-height:320px;border:1px solid var(--line);border-radius:8px;z-index:0}
+.side{display:flex;flex-direction:column;gap:16px}
+video{width:100%;background:#000;display:block;max-height:300px;border-radius:8px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.seg button{padding:4px 11px;border:1px solid var(--line);border-radius:99px;background:var(--panel);font-size:13px;font-weight:500;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.sel{border-top:1px solid var(--line);padding-top:14px}
+.sel .id{font-size:20px;font-weight:650;margin:0 0 6px;display:flex;align-items:center;gap:12px}
+.snap{width:100%;max-height:230px;object-fit:contain;background:#000;display:block;margin-top:10px;border-radius:8px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:13.5px;margin:8px 0 0}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.warn{color:var(--large);font-weight:600}
+.note{font-size:13px;color:var(--muted);margin-top:6px}
+
+/* summary band and video strip */
+.band{display:grid;gap:18px 36px;grid-template-columns:1fr;padding:16px 0 18px;margin-bottom:18px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+@media(min-width:900px){.band{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);align-items:center}}
+.band.ov{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.big b{display:block;font-size:36px;line-height:1;font-weight:700;letter-spacing:-.02em}
+.big span{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
+.meter .mt{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:7px}
+.mbar{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden}
+.mbar i{display:block;height:100%;background:var(--c);min-width:4px}
+.mbar.none{background:var(--line)}
+.legend{display:flex;flex-wrap:wrap;gap:3px 16px;margin-top:8px;font-size:13px}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:6px}
+.st-new{--c:var(--st-new)}.st-verified{--c:var(--st-verified)}.st-assigned{--c:var(--st-assigned)}
+.st-submitted{--c:var(--st-submitted)}.st-rework{--c:var(--st-rework)}
+.st-in_progress{--c:var(--st-in_progress)}.st-repaired{--c:var(--st-repaired)}.st-rejected{--c:var(--st-rejected)}
+.strip{position:relative;height:30px;margin-top:8px}
+.strip::before{content:"";position:absolute;left:0;right:0;top:13px;height:4px;border-radius:2px;background:var(--line)}
+.strip .tick{position:absolute;top:4px;width:12px;height:22px;margin-left:-6px;padding:0;border:2px solid var(--bg);border-radius:4px;background:var(--c);cursor:pointer}
+.strip .tick[aria-current="true"]{outline:2px solid var(--fg);outline-offset:1px}
+.strip .ph{position:absolute;top:0;width:2px;height:30px;margin-left:-1px;background:var(--fg);pointer-events:none}
+.strip-cap{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted)}
+
+/* table */
+.tablehead{display:flex;justify-content:space-between;align-items:baseline;margin:30px 0 4px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:12.5px;font-weight:600;color:var(--muted);text-align:left;padding:8px 14px 8px 8px;border-bottom:1px solid var(--fg);white-space:nowrap}
+td{padding:9px 14px 9px 8px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+tr.row{cursor:pointer}tr.row:hover td{background:var(--accent-soft)}
+tr.row[aria-selected="true"] td{background:var(--accent-soft)}
+tr.row[aria-selected="true"] td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.sev{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:13.5px}
+.sev i{width:11px;height:11px;border-radius:50%;background:var(--c);display:block}
+.Large{--c:var(--large)}.Medium{--c:var(--medium)}.Small{--c:var(--small)}
+.acts{display:flex;gap:6px;align-items:center}
+.acts select{width:auto;padding:5px 6px;font-size:13px}
+.review{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.review .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.review .pair figure{margin:0}.review .pair img{width:100%;border-radius:8px;display:block;background:var(--line)}
+.review figcaption{font-size:12.5px;color:var(--muted);margin-top:3px}
+.review textarea{width:100%;min-height:60px;margin-top:8px;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.review .acts{margin-top:8px;flex-wrap:wrap}
+.cue{margin-top:10px;padding:9px 11px;border-radius:8px;background:var(--accent-soft);font-size:14px}
+.cue.bad{background:color-mix(in srgb,var(--st-rework) 14%,var(--bg))}
+
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600}
+.chip::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
+tr.row.rej td{color:var(--muted)}
+.tablehead{flex-wrap:wrap;gap:8px 16px}
+.tablehead .seg{margin:0}
+.hist{list-style:none;margin:8px 0 0;padding:0;font-size:13.5px}
+.hist li{padding:8px 0;border-top:1px solid var(--line)}
+.hist .when{color:var(--muted);font-size:12.5px}
+details.fold{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+details.fold>summary{cursor:pointer;font-weight:600;font-size:13.5px}
+.review select{width:100%;margin-top:8px}
+.review .lab{margin-top:10px}
+.evid{display:grid;gap:12px;margin-top:8px}
+.evid figure{margin:0}.evid img{width:100%;max-height:200px;object-fit:contain;background:#000;border-radius:8px;display:block}
+.evid figcaption{font-size:13px;margin-top:4px}
+.cue.rej{background:color-mix(in srgb,var(--st-rejected) 30%,var(--bg))}
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:8px;font-weight:600;z-index:2000}
+.leaflet-container{font-family:var(--font)}
+#gpscheck{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+#pmap{height:230px;border-radius:8px;border:1px solid var(--line);margin-top:10px}
+.gstats{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13.5px;margin-top:8px}.gstats b{font-weight:600}
+.gwarn{margin:8px 0 0;padding:8px 10px;border-radius:6px;background:color-mix(in srgb,var(--medium) 18%,var(--bg));font-size:13.5px}
+.sopt{display:block;border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-top:8px;cursor:pointer}
+.sopt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.sopt.off{opacity:.6;cursor:default}
+.sopt input[type=radio]{margin-right:8px}.sopt .sd{display:block;font-size:13px;color:var(--muted);margin:3px 0 0 24px}
+.sopt .sw{display:block;font-size:13px;margin:3px 0 0 24px;font-weight:600}
+.sopt input[type=number]{width:9em;margin:6px 0 0 24px}
+.gdiag{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px}
+.gdiag h4{margin:0 0 4px;font-size:14px}.gdiag ul{margin:6px 0 0;padding-left:18px}
+.gdiag form{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-top:8px}.gdiag form input{width:7em}
+[hidden]{display:none!important}
+
+/* login */
+.login{max-width:400px;margin:11vh auto 0}
+.login .brand h1{font-size:26px}
+.login form{margin-top:22px}
+.demo{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.demo .seg{margin-top:8px}
+.demo .seg button{padding:6px 14px;font-size:14px}
+.empty{padding:40px 0;max-width:46ch}
+.empty.wide{max-width:none}
+@media(max-width:560px){#who{display:none}#map{height:min(52vh,420px)}.head h2{font-size:21px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- Sign in -->
+<section id="login" class="login" hidden>
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="var(--accent)"/><path d="M13 3.5v4M13 11v4M13 18.5v4" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <h1>Pothole Watch</h1>
+  </div>
+  <p class="hint" style="margin-top:10px">A low-cost, smartphone-based road inspection and repair-tracking prototype. Candidate potholes are found in road video, placed on a map from the GPS track, and followed through repair with photos and a history.</p>
+  <form id="lf">
+    <label class="lab" for="lu" style="margin-top:0">Username</label><input id="lu" type="text" autocomplete="username" required>
+    <label class="lab" for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required>
+    <div class="err" id="lerr"></div>
+    <div style="margin-top:16px"><button class="btn primary" type="submit" style="width:100%">Sign in</button></div>
+  </form>
+  <div class="demo">
+    <div class="muted" style="font-size:13.5px">Demo accounts. Pick one to fill in the form.</div>
+    <div class="seg">
+      <button type="button" data-q="user,user123">User</button>
+      <button type="button" data-q="municipal,municipal123">Municipal</button>
+      <button type="button" data-q="vendor1,vendor123">Vendor 1</button>
+      <button type="button" data-q="vendor2,vendor123">Vendor 2</button>
+    </div>
+  </div>
+</section>
+
+<!-- App -->
+<section id="app" hidden>
+  <div class="bar">
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="var(--accent)"/><path d="M13 3.5v4M13 11v4M13 18.5v4" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <h1>Pothole Watch</h1>
+    </div>
+    <div class="me"><span id="who"></span><span class="role" id="rolechip"></span><button class="btn small" id="logout">Sign out</button></div>
+  </div>
+
+  <div class="grid">
+    <aside class="rail">
+      <section id="newbox" hidden>
+        <h2>Upload a drive</h2>
+        <form id="uf">
+          <label class="lab" for="un" style="margin-top:10px">Survey name</label>
+          <input id="un" type="text" placeholder="Hyderabad to Warangal">
+          <label class="lab" for="uv">Video</label>
+          <input id="uv" type="file" accept="video/*" required>
+          <label class="lab" for="ug">GPS log (GPX, CSV or JSON)</label>
+          <input id="ug" type="file" accept=".gpx,.csv,.json,.txt" required>
+          <p class="hint">Next you will see the GPS route and choose how it lines up with the video. Nothing is analysed until you press Start.</p>
+          <div class="prog" id="upg" hidden><i style="width:0"></i></div>
+          <div class="err" id="uerr"></div>
+          <div style="margin-top:14px"><button class="btn primary" id="ub" type="submit">Check GPS track</button></div>
+          <p class="hint">For a long drive, upload clips of 5 to 10 minutes. To add a clip to an existing survey, open it, leave the name empty and upload.</p>
+        </form>
+        <div id="gpscheck" hidden aria-live="polite">
+          <h3 style="margin:0;font-size:15px">Check the GPS track</h3>
+          <div class="gstats" id="gstats"></div>
+          <div id="gwarn"></div>
+          <div id="pmap" role="img" aria-label="Preview of the GPS route"></div>
+          <p class="hint">Grey line: GPS route. Red dots mark where GPS is missing; no line is drawn across a gap. The blue part is the stretch that falls inside the video with the option you choose.</p>
+          <div class="lab">How does the GPS line up with the video?</div>
+          <div id="syncopts"></div>
+          <div class="err" id="gerr"></div>
+          <div style="margin-top:14px;display:flex;gap:8px"><button class="btn primary" id="gstart" type="button" disabled>Start analysis</button><button class="btn" id="gcancel" type="button">Cancel</button></div>
+        </div>
+      </section>
+      <section>
+        <h2>Surveys</h2>
+        <p class="hint" id="sysline" style="margin:2px 0 0"></p>
+        <div id="slist" style="margin-top:8px"></div>
+        <div style="margin-top:14px"><a class="btn small" id="repAll" target="_blank">Report for all surveys</a></div>
+      </section>
+    </aside>
+
+    <main>
+      <div id="empty" class="empty"><h2>No survey open</h2><p class="hint">Pick a survey from the list, or upload a drive to get started.</p></div>
+      <div id="detail" hidden>
+        <div class="head">
+          <div><h2 id="dtitle"></h2><div class="facts" id="dmeta"></div></div>
+          <a class="btn primary" id="rep" target="_blank">Download report</a>
+        </div>
+        <div class="band" id="band"></div>
+        <div class="stage">
+          <div id="map"></div>
+          <div class="side">
+            <div id="vidbox">
+              <div class="seg" id="clipsel"></div>
+              <video id="vid" controls playsinline preload="metadata"></video>
+              <div class="strip" id="strip"></div>
+              <div class="note" id="vnote"></div>
+              <div id="gdiag"></div>
+            </div>
+            <div id="sel" class="sel"></div>
+          </div>
+        </div>
+        <div class="tablehead"><h2>Potholes</h2><div class="seg" id="tfilter"></div></div>
+        <div class="scroll"><table id="tbl"></table></div>
+      </div>
+    </main>
+  </div>
+</section>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const SEVC = {Large:"#c62839", Medium:"#d98200", Small:"#6e8191"};
+let S = {token: null, user: null, role: null, surveys: [], sid: null, data: null, clip: null, sel: null, vendors: [], show: "active", openReject: null};
+const TRAIL = {};
+let map, layers, posMarker, markers = {}, poll;
+try { const saved = JSON.parse(sessionStorage.getItem("pw") || "null"); if (saved) { S.token = saved.token; S.user = saved.user; S.role = saved.role; } } catch (e) {}
+
+function toast(m){const t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
+async function api(path, opts = {}) {
+  const r = await fetch(path, {...opts, headers: {...(opts.headers||{}), Authorization: "Bearer " + S.token}});
+  if (r.status === 401) { signOut(); throw new Error("Please sign in again."); }
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch (e) {} throw new Error(m); }
+  return r.json();
+}
+const post = (p, body) => api(p, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+const mmss = t => `${String(Math.floor(t/60)).padStart(2,"0")}:${(t%60).toFixed(1).padStart(4,"0")}`;
+const tag = e => `<span class="sev ${e.severity}"><i></i>${e.severity}</span>`;
+const LABEL = {new: "New detection", verified: "Verified detection", assigned: "Assigned", in_progress: "In progress",
+  submitted: "Awaiting verification", rework: "Rework required", repaired: "Completed", rejected: "Rejected detection"};
+const REASONS = {shadow: "Shadow", manhole: "Manhole or drain cover", road_marking: "Road marking",
+  road_patch: "Road patch or repaired surface", duplicate: "Duplicate detection", other: "Other (explain below)"};
+const REJECTABLE = ["new", "verified", "assigned", "in_progress", "rework", "submitted"];
+const nice = s => LABEL[s] || String(s).replace("_", " ");
+const isRej = e => e.status === "rejected";
+const when = ts => ts ? new Date(ts * 1000).toLocaleString([], {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : "";
+const chip = st => `<span class="chip st-${esc(st)}">${esc(nice(st))}</span>`;
+/* which potholes the list, map and timeline show: active ones, rejected detections, or both */
+function shown(){
+  const ev = S.data ? S.data.events : [];
+  return S.show === "all" ? ev : S.show === "rejected" ? ev.filter(isRej) : ev.filter(e => !isRej(e));
+}
+
+/* ---------- login ---------- */
+function showLogin(){ $("#login").hidden = false; $("#app").hidden = true; }
+document.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { const [u,p] = b.dataset.q.split(","); $("#lu").value = u; $("#lp").value = p; });
+$("#lf").onsubmit = async ev => {
+  ev.preventDefault(); $("#lerr").textContent = "";
+  try {
+    const r = await fetch("/api/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({username: $("#lu").value, password: $("#lp").value})});
+    if (!r.ok) throw new Error((await r.json()).detail);
+    const d = await r.json(); S.token = d.token; S.user = d.username; S.role = d.role;
+    try { sessionStorage.setItem("pw", JSON.stringify({token: d.token, user: d.username, role: d.role})); } catch (e) {}
+    start();
+  } catch (e) { $("#lerr").textContent = e.message; }
+};
+function signOut(){ S.token = null; try { sessionStorage.removeItem("pw"); } catch (e) {} clearTimeout(poll); showLogin(); }
+$("#logout").onclick = signOut;
+
+/* ---------- app ---------- */
+async function start(){
+  $("#login").hidden = true; $("#app").hidden = false;
+  $("#who").textContent = S.user; $("#rolechip").textContent = S.role[0].toUpperCase() + S.role.slice(1);
+  $("#newbox").hidden = S.role !== "user";
+  $("#repAll").hidden = S.role === "user";
+  $("#repAll").href = `/api/report?token=${S.token}`;
+  if (S.role === "municipal") S.vendors = await api("/api/vendors").catch(() => []);
+  try { const wf = await api("/api/workflow"); Object.assign(LABEL, wf.labels); Object.assign(REASONS, wf.reject_reasons); } catch (e) {}
+  await loadList();
+  $("#sysline").textContent = "";
+  if (S.role !== "vendor") api("/api/build").then(i => {
+    $("#sysline").textContent = (i.detector === "mock" ? "Detector: MOCK (test mode, not the trained model)"
+      : `Model: ${i.model.name} ${i.model.found ? `(id ${i.model.id})` : "NOT FOUND"}`) + ` · build ${i.build} · settings ${i.settings_id}`;
+    $("#sysline").title = "Compare these three ids with the ones shown in a clip's Processing details. Different ids mean different code, model or settings."; }).catch(() => {});
+}
+async function loadList(){
+  try { S.surveys = await api("/api/surveys"); } catch (e) { return; }
+  $("#slist").innerHTML = S.surveys.length ? S.surveys.map(s => `
+    <button class="sv" data-id="${s.id}" aria-current="${s.id === S.sid}">
+      <b>${esc(s.name)}</b>
+      <span class="m">${s.distance_km == null ? "" : `<span>${s.distance_km} km</span>`}<span>${s.events} potholes</span><span>${s.large} large</span>${s.rejected ? `<span>${s.rejected} rejected</span>` : ""}${s.awaiting && S.role === "municipal" ? `<span class="badge" style="background:var(--accent-soft);color:var(--accent)">${s.awaiting} awaiting verification</span>` : ""}${s.status === "done" ? "" : `<span class="badge ${esc(s.status)}">${esc(s.status)}</span>`}</span>
+    </button>`).join("") : `<p class="hint">No surveys yet.</p>`;
+  document.querySelectorAll(".sv").forEach(b => b.onclick = () => openSurvey(+b.dataset.id));
+  if (S.sid && S.surveys.some(s => s.id === S.sid)) { await refresh(); drawAll(false); } else drawOverview();
+  clearTimeout(poll);
+  if (S.surveys.some(s => s.status === "processing")) poll = setTimeout(loadList, 3000);
+}
+async function openSurvey(id){ S.sid = id; S.sel = null; S.clip = null; S.data = null; await refresh(); drawAll(true); loadList(); }
+async function refresh(){ try { S.data = await api(`/api/surveys/${S.sid}`); } catch (e) {} }
+
+/* ---------- map ---------- */
+function initMap(){
+  if (map) return;
+  map = L.map("map").setView([17.6, 79.0], 8);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(map);
+  layers = L.layerGroup().addTo(map);
+}
+function posAt(c, t){
+  /* Position of the vehicle at video time t, or null when unknown: before/after the track or inside a gap. */
+  const segs = c.segments || [];
+  for (const sg of segs) {
+    if (t < sg[0][0] - 1.5 || t > sg[sg.length-1][0] + 1.5) continue;
+    if (t <= sg[0][0]) return [sg[0][1], sg[0][2]];
+    for (let i = 1; i < sg.length; i++) if (t <= sg[i][0]) {
+      const [t0,a0,o0] = sg[i-1], [t1,a1,o1] = sg[i], k = (t - t0) / ((t1 - t0) || 1);
+      return [a0 + (a1-a0)*k, o0 + (o1-o0)*k];
+    }
+    const l = sg[sg.length-1]; return [l[1], l[2]];
+  }
+  return null;
+}
+function drawAll(fit){
+  const d = S.data; if (!d) { $("#empty").hidden = false; $("#detail").hidden = true; drawOverview(); return; }
+  $("#empty").hidden = true; $("#detail").hidden = false;
+  $("#dtitle").textContent = d.survey.name;
+  const km = d.clips.reduce((a,c) => a + (c.distance_km||0), 0), ev = d.events.filter(e => !isRej(e)), rejN = d.events.length - ev.length;
+  if (S.show !== "active" && !rejN) S.show = "active";
+  const vend = S.role === "vendor";
+  $("#vidbox").hidden = vend;
+  const n = (v, w) => `<span><b>${v}</b> ${w}</span>`;
+  $("#dmeta").innerHTML = (vend ? n(ev.length, "potholes assigned to you")
+    : n(km.toFixed(1), "km") + n(d.clips.length, d.clips.length === 1 ? "clip" : "clips") + n(ev.length, "potholes") + n(ev.filter(e => e.severity === "Large").length, "large"))
+    + (rejN ? n(rejN, rejN === 1 ? "rejected detection" : "rejected detections") : "");
+  $("#rep").href = `/api/report?survey_id=${S.sid}&token=${S.token}`;
+  initMap(); layers.clearLayers(); markers = {};
+  const all = [];
+  d.clips.forEach(c => {
+    const segs = (c.segments || []).filter(sg => sg.length);
+    segs.forEach((sg, i) => {
+      const pts = sg.map(p => [p[1], p[2]]); all.push(...pts);
+      if (pts.length > 1) {
+        L.polyline(pts, {color:"#2b3338", weight:10, opacity:.9, lineCap:"round"}).addTo(layers);
+        L.polyline(pts, {color:"#ffffff", weight:2, opacity:.95, dashArray:"7 11", lineCap:"butt"}).addTo(layers);
+      }
+      if (i > 0) {
+        const prev = segs[i-1][segs[i-1].length-1], gapS = Math.round(sg[0][0] - prev[0]);
+        [[prev, "GPS missing from here"], [sg[0], `GPS resumes (no route for ${gapS} s)`]].forEach(([p, tip]) =>
+          L.circleMarker([p[1], p[2]], {radius:5, color:"#fff", fillColor:"#c62839", fillOpacity:1, weight:2}).bindTooltip(tip).addTo(layers));
+      }
+    });
+    if (segs.length) {
+      const f = segs[0][0], l = segs[segs.length-1][segs[segs.length-1].length-1];
+      L.circleMarker([f[1], f[2]], {radius:6, color:"#fff", fillColor:"#0b6b4f", fillOpacity:1, weight:2}).bindTooltip("Start").addTo(layers);
+      L.circleMarker([l[1], l[2]], {radius:6, color:"#fff", fillColor:"#c62839", fillOpacity:1, weight:2}).bindTooltip("End of clip " + c.ord).addTo(layers);
+    }
+  });
+  const located = shown().filter(e => e.lat != null);
+  located.forEach(e => {
+    all.push([e.lat, e.lon]);
+    const style = isRej(e) ? {radius: 7, color: "#6e8191", weight: 2, dashArray: "3 3", fillColor: "#c2cbd0", fillOpacity: .5}
+      : {radius: e.severity==="Large"?11:e.severity==="Medium"?9:7, color:"#fff", weight:2.5, fillColor:SEVC[e.severity], fillOpacity:1};
+    const m = L.circleMarker([e.lat, e.lon], style)
+      .bindTooltip(`E-${String(e.id).padStart(4,"0")} ${isRej(e) ? "rejected detection" : e.severity}`).on("click", () => select(e.id, true)).addTo(layers);
+    markers[e.id] = m;
+  });
+  posMarker = vend ? null : L.circleMarker(all[0] || [17.6, 79.0], {radius:9, color:"#fff", weight:3, fillColor:"#2457d6", fillOpacity:1});
+  if (posMarker) posMarker.addTo(layers);
+  if (all.length && fit) map.fitBounds(all, {padding:[30,30]});
+  setTimeout(() => map.invalidateSize(), 50);
+  drawBand(); drawClips(); drawTable(); drawSel();
+  if (!S.clip && d.clips.length && !vend) setClip(d.clips[0].id, false);
+}
+
+/* ---------- summary ---------- */
+const STATUS = ["new", "verified", "assigned", "in_progress", "submitted", "rework", "repaired", "rejected"];
+function meter(title, items, cls) {
+  const inBar = items.filter(i => i.n && !i.nobar), total = inBar.reduce((a, i) => a + i.n, 0);
+  const bar = total ? `<div class="mbar">${inBar.map(i => `<i class="${cls(i.k)}" style="flex:${i.n}" title="${i.n} ${i.label}"></i>`).join("")}</div>`
+                    : `<div class="mbar none"></div>`;
+  return `<div class="meter"><div class="mt">${title}</div>${bar}<div class="legend">${items.map(i => `<span class="${cls(i.k)}">${i.n} ${i.label}</span>`).join("")}</div></div>`;
+}
+function drawBand() {
+  const ev = S.data.events, act = ev.filter(e => !isRej(e)), by = k => act.filter(e => e.severity === k).length, st = k => ev.filter(e => e.status === k).length;
+  $("#band").innerHTML = `<div class="big"><b>${act.length}</b><span>${S.role === "vendor" ? "assigned to you" : "potholes"}</span></div>` +
+    meter("Severity (est.)", ["Large", "Medium", "Small"].map(k => ({k, n: by(k), label: k.toLowerCase()})), k => k) +
+    meter("Progress", STATUS.map(k => ({k, n: st(k), label: nice(k).toLowerCase(), nobar: k === "rejected"})), k => "st-" + k);
+}
+function drawOverview() {
+  const box = $("#empty"), L = S.surveys || [];
+  box.classList.toggle("wide", L.length > 0);
+  if (!L.length) { box.innerHTML = `<h2>No surveys yet</h2><p class="hint">${S.role === "user" ? "Upload a drive on the left to get started." : "Surveys appear here once a user uploads a drive."}</p>`; return; }
+  const sum = f => L.reduce((a, s) => a + (+f(s) || 0), 0), n = (v, w) => `<div class="big"><b>${v}</b><span>${w}</span></div>`;
+  box.innerHTML = `<h2>Overview</h2><div class="band ov" style="margin-top:14px">` +
+    n(L.length, L.length === 1 ? "survey" : "surveys") + (L.some(s => s.distance_km != null) ? n(sum(s => s.distance_km).toFixed(1), "km surveyed") : "") +
+    n(sum(s => s.events), S.role === "vendor" ? "assigned to you" : "potholes") + n(sum(s => s.large), "large") + `</div>
+    <p class="hint">Pick a survey on the left to see its map, video and potholes.</p>`;
+}
+function drawStrip() {
+  const el = $("#strip"), c = S.data && S.data.clips.find(x => x.id === S.clip);
+  if (!c || !c.duration_s || S.role === "vendor") { el.innerHTML = ""; return; }
+  const evs = shown().filter(e => e.clip_id === c.id);
+  el.innerHTML = `<i class="ph" id="ph"></i>` + evs.map(e => `<button type="button" class="tick ${e.severity}" style="left:${Math.min(99, e.t / c.duration_s * 100)}%"
+    aria-current="${e.id === S.sel}" data-e="${e.id}" title="E-${String(e.id).padStart(4, "0")} ${e.severity}, ${mmss(e.t)}" aria-label="Pothole ${e.id}, ${e.severity}, at ${mmss(e.t)}"></button>`).join("");
+  el.querySelectorAll(".tick").forEach(b => b.onclick = () => select(+b.dataset.e));
+}
+
+/* ---------- video ---------- */
+function drawClips(){
+  const d = S.data;
+  $("#clipsel").innerHTML = d.clips.length > 1 || d.clips.some(c => c.status !== "done") ? d.clips.map(c => {
+    const st = c.status === "done" ? "" : c.status === "error" ? " (error)" : ` (${Math.round((c.progress||0)*100)}%)`;
+    return `<button type="button" data-c="${c.id}" aria-pressed="${c.id===S.clip}">Clip ${c.ord}${st}</button>`;
+  }).join("") : "";
+  document.querySelectorAll("[data-c]").forEach(b => b.onclick = () => setClip(+b.dataset.c, false));
+  drawStrip();
+  $("#vnote").innerHTML = d.clips.map(c => [c.error && `Clip ${c.ord}: ${esc(c.error)}`, c.sync_note && `Clip ${c.ord} sync: ${esc(c.sync_note)}`, c.gps_note && `<b>Clip ${c.ord} GPS: ${esc(c.gps_note)}</b>`]
+    .filter(Boolean).join("<br>")).filter(Boolean).join("<br>");
+  drawGpsDiag();
+}
+const RWHY = {too_few_frames: "seen in too few frames", low_confidence: "never confident enough", too_few_frames_and_low_confidence: "too few frames and never confident"};
+function funnelHtml(c){
+  const f = c.fsi; if (!f) return "";
+  const st = f.settings || {}, row = (n, label, why) => `<tr><td style="text-align:right;padding-right:10px"><b>${n}</b></td><td>${label}${why ? ` <span class="hint">${why}</span>` : ""}</td></tr>`;
+  const dropped = (f.rejected || []).slice(0, 12).map(r => `<tr><td>${mmss(r.t)}</td><td>${r.hits} frame${r.hits === 1 ? "" : "s"}</td><td>${Math.round(r.best_conf * 100)}%</td><td>${RWHY[r.reason] || r.reason}</td></tr>`).join("");
+  const r = f.run || {}, m = r.model || {}, v = r.video || {};
+  const runLine = r.build ? `<p class="hint" style="margin:6px 0 0">Analysed with build ${esc(r.build)}, ${esc(m.name || "?")}${m.id ? " (id " + esc(m.id) + ")" : ""}, settings ${esc(r.settings_id)}, video id ${esc(v.id)}${r.effective_imgsz ? ", image size " + r.effective_imgsz : ""}.</p>` : "";
+  return `<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Processing details</summary>${runLine}
+    <table style="margin-top:6px;font-size:13px">
+    ${row(f.frames_sampled, "frames checked", `of ${f.frames_in_video} in the video, ${st.SAMPLE_FPS} per second`)}
+    ${row(f.candidates, "candidate boxes from the model", `at least ${Math.round((st.CONF_THRESHOLD||0) * 100)}% sure; weaker ones are never seen here`)}
+    ${row(f.roi_rejected, "left out: above the road area", `top ${Math.round((st.ROI_TOP||0) * 100)}% of the picture is ignored`)}
+    ${row(f.same_frame_duplicates, "left out: overlapping boxes on one pothole")}
+    ${row(f.tracks_before_merge, "groups followed across frames")}
+    ${row(f.joined_after_gap, "joined after the model lost the pothole", `gap up to ${st.MERGE_GAP_S} s${st.MERGE_FORWARD_ONLY ? ", forward-only rule on" : ""}`)}
+    ${row(f.rejected_too_few_frames + f.rejected_both, "dropped: seen in fewer than " + st.MIN_HITS + " frames")}
+    ${row(f.rejected_low_confidence + f.rejected_both, "dropped: no sighting of at least " + Math.round((st.MIN_EVENT_CONF||0) * 100) + "%", "(a group can fail both rules)")}
+    ${row(f.final_events, "events kept by the grouping")}
+    ${row(f.saved_now, "events saved in the database now")}
+    ${row(f.returned_by_api, "events sent to this page", f.rejected_by_reviewer ? `${f.rejected_by_reviewer} marked as rejected detections by a reviewer` : "")}
+    ${row(f.with_map_position, "events with a position on the map", "the rest have no reliable GPS and are listed without a marker")}
+    </table>
+    ${dropped ? `<div class="hint" style="margin-top:6px">Groups dropped${f.rejected.length > 12 ? " (first 12)" : ""}${f.near_misses ? `; ${f.near_misses} were close to passing` : ""}:</div>
+      <table style="font-size:13px"><tr><th>At</th><th>Seen</th><th>Best</th><th>Why</th></tr>${dropped}</table>` : ""}
+    <p class="hint"><a href="/api/clips/${c.id}/run-report?token=${S.token}" target="_blank" rel="noopener">Download run report</a> (to compare with a run on another computer)</p>
+    <p class="hint">Fewer events than expected? Check "dropped" first: those were real groups of detections that a rule removed. If the candidate count itself is low, the model is not finding the potholes, and no grouping setting can fix that.</p></details>`;
+}
+const REASON = {gap: "in a GPS gap", outside_track: "outside the GPS track"};
+function drawGpsDiag(){
+  const d = S.data, el = $("#gdiag"); if (!el) return;
+  el.innerHTML = d.clips.filter(c => c.status === "done").map(c => {
+    const ev = d.events.filter(e => e.clip_id === c.id), loc = ev.filter(e => e.lat != null).length, un = ev.filter(e => e.lat == null);
+    const why = Object.keys(REASON).map(k => [k, un.filter(e => e.gps_reason === k).length]).filter(x => x[1]).map(([k, n]) => `${n} ${REASON[k]}`);
+    const other = un.filter(e => !REASON[e.gps_reason]).length; if (other) why.push(`${other} with no GPS position`);
+    const g = c.gps || {}, warn = (g.warnings || []).map(w => `<li>${esc(w)}</li>`).join("");
+    const cov = c.gps_coverage == null ? "unknown" : Math.round(c.gps_coverage * 100) + "%";
+    const re = c.can_realign ? `<form data-realign="${c.id}"><label for="ro${c.id}">Offset (s)</label><input id="ro${c.id}" type="number" step="0.1" required placeholder="0">
+      <button class="btn small" type="submit">Re-align positions</button></form>
+      <p class="hint">Offset = when the GPS log started, counted from the start of the video. Negative: the GPS app started before you pressed record (-30 means 30 s before). Positive: after. Potholes are not re-detected; only their positions change.</p>` : "";
+    return `<div class="gdiag"><h4>Clip ${c.ord}: GPS localisation</h4>
+      Video covered by trustworthy GPS: <b>${cov}</b>. Detections with a location: <b>${loc} of ${ev.length}</b>${ev.length ? " (" + Math.round(loc / ev.length * 100) + "%)" : ""}; without: <b>${un.length}</b>${why.length ? " (" + why.join(", ") + ")" : ""}.
+      ${c.sync_note ? `<br>Alignment: ${esc(c.sync_note)}` : ""}
+      ${g.valid_points ? `<br>${g.valid_points} GPS points, ${(g.distance_km||0).toFixed(2)} km, ${g.gap_count || 0} gap(s).` : ""}
+      ${warn ? `<ul>${warn}</ul>` : ""}${re}${funnelHtml(c)}</div>`;
+  }).join("");
+  el.querySelectorAll("[data-realign]").forEach(f => f.onsubmit = async ev => {
+    ev.preventDefault(); const cid = +f.dataset.realign;
+    if (!confirm("Move the pothole positions using this offset? Detections are not changed.")) return;
+    try {
+      await api(`/api/clips/${cid}/realign`, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({sync:"manual", offset_s: +f.querySelector("input").value})});
+      toast("Positions updated."); await loadList(); await refresh(); drawAll(true);
+    } catch (e) { toast(e.message); }
+  });
+}
+function setClip(id, keepTime){
+  const c = S.data.clips.find(x => x.id === id); if (!c) return;
+  S.clip = id; drawClips();
+  const v = $("#vid"); const src = `/api/clips/${id}/video?token=${S.token}`;
+  if (!v.src.endsWith(src)) v.src = src;
+}
+$("#vid").ontimeupdate = () => {
+  const c = S.data && S.data.clips.find(x => x.id === S.clip); if (!c) return;
+  const ph = $("#ph"); if (ph && c.duration_s) ph.style.left = Math.min(100, $("#vid").currentTime / c.duration_s * 100) + "%";
+  if (!posMarker) return;
+  const p = posAt(c, $("#vid").currentTime);
+  if (p) { posMarker.setLatLng(p); posMarker.setStyle({opacity:1, fillOpacity:1}); } else posMarker.setStyle({opacity:0, fillOpacity:0});   // no dot where the position is unknown
+};
+function seekTo(clipId, t){
+  setClip(clipId);
+  const v = $("#vid"), go = () => { v.currentTime = Math.max(0, t - 1); v.play().catch(() => {}); };
+  if (v.readyState >= 1) go(); else v.addEventListener("loadedmetadata", go, {once: true});
+}
+
+/* ---------- potholes ---------- */
+function select(id, scroll){
+  S.sel = id; const e = S.data.events.find(x => x.id === id); if (!e) return;
+  drawTable(); drawSel();
+  if (e.lat != null) map.setView([e.lat, e.lon], Math.max(map.getZoom(), 16));
+  if (S.role !== "vendor") seekTo(e.clip_id, e.t);
+  if (scroll) $("#sel").scrollIntoView({block: "nearest"});
+}
+const gpsWhy = e => e.gps_reason === "gap" ? "No reliable GPS position: the track has a gap here, so it is not on the map."
+  : e.gps_reason === "outside_track" ? "Outside the GPS track, so it is not on the map." : "No GPS position, so it is not on the map.";
+function stateCue(e){
+  const st = e.status, who = e.reviewed_by ? esc(e.reviewed_by) : "the municipality";
+  if (st === "rejected") return `<div class="cue rej"><b>Rejected detection:</b> ${esc(REASONS[e.reject_code] || "reason not recorded")}${e.reject_note ? ": " + esc(e.reject_note) : ""}<br>
+    <span class="muted">${esc(e.rejected_by || "municipality")}${e.rejected_at ? ", " + when(e.rejected_at) : ""}. Kept in the records, not counted as a repair.</span></div>`;
+  if (st === "rework") return `<div class="cue bad"><b>Rework required:</b> ${esc(e.review_note || "")}</div>`;
+  if (st === "submitted") return `<div class="cue"><b>Awaiting verification</b> by the municipality.${e.repair_note ? " Vendor note: " + esc(e.repair_note) : ""}</div>`;
+  if (st === "repaired") return `<div class="cue"><b>Completed.</b> Repair approved by ${who}${e.reviewed_at ? ", " + when(e.reviewed_at) : ""}.${e.review_note ? " " + esc(e.review_note) : ""}</div>`;
+  return "";
+}
+function drawSel(){
+  drawStrip();
+  const e = S.data && S.data.events.find(x => x.id === S.sel); const box = $("#sel");
+  if (!e) { box.innerHTML = `<h3>Selected pothole</h3><p class="hint">Click a marker or a row to see it here and jump the video to it.</p>`; return; }
+  const forms = formsHtml(e);
+  box.innerHTML = `<div class="id">E-${String(e.id).padStart(4,"0")} ${tag(e)}</div>
+    <dl class="kv">
+      <dt>Location</dt><dd>${e.lat == null ? '<span class="warn">No GPS location</span>' : e.lat.toFixed(5) + ", " + e.lon.toFixed(5)}</dd>
+      <dt>Video time</dt><dd>${mmss(e.t)}</dd>
+      <dt>Confidence</dt><dd>${Math.round(e.conf*100)}%</dd>
+      <dt>Size in frame</dt><dd>${e.area_pct.toFixed(1)}%</dd>
+      <dt>Status</dt><dd>${chip(e.status)}${(e.cycle || 1) > 1 ? ` <span class="muted">· repair round ${e.cycle}</span>` : ""}</dd>
+      <dt>Vendor</dt><dd>${e.vendor ? esc(e.vendor) : "Not assigned"}</dd>
+    </dl>
+    ${e.gps_ok ? "" : `<p class="note warn">${esc(gpsWhy(e))}</p>`}
+    ${stateCue(e)}
+    <img class="snap" alt="Detected pothole" src="/api/events/${e.id}/snap?token=${S.token}">
+    ${e.lat == null ? "" : `<p class="hint"><a style="color:var(--accent);font-weight:600" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${e.lat},${e.lon}">Open in Google Maps</a></p>`}
+    <div id="evid"></div>
+    ${forms ? `<div class="review">${forms}</div>` : ""}
+    <div id="hist"></div>`;
+  wireForms(e);
+  loadTrail(e);
+}
+
+/* ---------- what each role can do, by status ---------- */
+function formsHtml(e){
+  const st = e.status, muni = S.role === "municipal", vend = S.role === "vendor";
+  let h = "";
+  if (muni) {
+    if (st === "new") h += `<div class="acts"><button class="btn small primary" id="fverify">Verify detection</button></div>`;
+    if (st === "submitted") h += `<label class="lab" for="fnote">Decision on the submitted repair</label>
+      <textarea id="fnote" maxlength="500" placeholder="Note to the vendor. Required if you request rework."></textarea>
+      <div class="acts"><button class="btn small primary" id="fapprove">Approve repair</button><button class="btn small" id="frework">Request rework</button></div>`;
+    if (st === "repaired") h += `<details class="fold"><summary>Reopen this repair</summary>
+      <p class="hint">Use this if the pothole is still there or has come back after approval. The earlier work and approval stay in the history.</p>
+      <textarea id="freopenr" maxlength="500" placeholder="Why is the repair being reopened? (required)"></textarea>
+      <div class="acts"><button class="btn small" id="freopen">Reopen repair</button></div></details>`;
+    if (st === "rejected") h += `<label class="lab" for="frestr">Restore this detection</label>
+      <textarea id="frestr" maxlength="500" placeholder="Why is it a real pothole after all? (required)"></textarea>
+      <div class="acts"><button class="btn small" id="frestore">Restore detection</button></div>`;
+    if (REJECTABLE.includes(st)) h += `<details class="fold" ${S.openReject === e.id ? "open" : ""}><summary>Reject detection (not a pothole)</summary>
+      <p class="hint">Use this when the model was wrong. The detection stays in the records with its reason and is not counted as a repair. It is not deleted.</p>
+      <select id="frejc" aria-label="Why is this not a pothole"><option value="">Choose a reason</option>${Object.entries(REASONS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
+      <textarea id="frejn" maxlength="500" placeholder="Explanation (required for Other)"></textarea>
+      <div class="acts"><button class="btn small" id="freject">Reject detection</button></div></details>`;
+  }
+  if (vend) {
+    if (st === "assigned" || st === "rework") h += `<div class="acts"><button class="btn small" id="fstart">Start work</button></div>`;
+    if (["assigned", "in_progress", "rework"].includes(st)) h += `<label class="lab" for="fphoto">After-repair photo</label><input id="fphoto" type="file" accept="image/*">
+      <textarea id="fnote" maxlength="500" placeholder="Optional note"></textarea>
+      <div class="acts"><button class="btn small primary" id="fsubmit">Submit repair for verification</button></div>`;
+  }
+  return h;
+}
+function wireForms(e){
+  const run = async (fn, msg) => {
+    try { await fn(); S.openReject = null; delete TRAIL[e.id]; toast(msg); await loadList(); drawAll(false); } catch (x) { toast(x.message); }
+  };
+  const val = sel => ($(sel) ? $(sel).value.trim() : "");
+  const enough = (v, text) => { if (v.length < 3) { toast(text); return false; } return true; };
+  const on = (sel, fn) => { const b = $(sel); if (b) b.onclick = fn; };
+  const url = p => `/api/events/${e.id}/${p}`;
+  on("#fverify", () => run(() => post(url("verify"), {}), "Detection verified"));
+  on("#fapprove", () => run(() => post(url("review"), {decision: "approve", note: val("#fnote")}), "Repair approved. Marked completed."));
+  on("#frework", () => { if (enough(val("#fnote"), "Say what has to be fixed, so the vendor knows.")) run(() => post(url("review"), {decision: "rework", note: val("#fnote")}), "Sent back to the vendor for rework"); });
+  on("#freopen", () => { if (enough(val("#freopenr"), "Say why the repair is being reopened.")) run(() => post(url("reopen"), {reason: val("#freopenr")}), "Repair reopened. The vendor has to rework it."); });
+  on("#frestore", () => { if (enough(val("#frestr"), "Say why this detection is being restored.")) run(() => post(url("restore-detection"), {reason: val("#frestr")}), "Detection restored"); });
+  on("#freject", () => {
+    const c = $("#frejc").value;
+    if (!c) { toast("Choose why this is not a pothole."); return; }
+    if (c === "other" && !enough(val("#frejn"), "Explain why this is not a pothole.")) return;
+    run(() => post(url("reject-detection"), {reason_code: c, note: val("#frejn")}), "Detection rejected. It stays in the records.");
+  });
+  on("#fstart", () => run(() => post(url("start"), {}), "Work started"));
+  on("#fsubmit", () => {
+    const f = $("#fphoto").files[0]; if (!f) { toast("Choose the after-repair photo first."); return; }
+    const fd = new FormData(); fd.append("photo", f); fd.append("note", val("#fnote"));
+    run(() => api(url("repair"), {method: "POST", body: fd}), "Repair submitted for verification");
+  });
+}
+
+/* ---------- repair evidence and history (loaded per pothole) ---------- */
+async function loadTrail(e){
+  const key = `${e.id}:${e.updated_at}`;
+  let t = TRAIL[e.id] && TRAIL[e.id].key === key ? TRAIL[e.id].data : null;
+  if (!t) { try { t = await api(`/api/events/${e.id}/trail`); } catch (x) { return; } TRAIL[e.id] = {key, data: t}; }
+  if (S.sel !== e.id || !$("#evid")) return;
+  $("#evid").innerHTML = evidenceHtml(t); $("#hist").innerHTML = historyHtml(t);
+}
+function evidenceHtml(t){
+  if (!t.repairs.length) return "";
+  const items = t.repairs.map((r, i) => ({r, i})).reverse().map(({r, i}) => {
+    const by = `<span class="muted"> · ${esc(r.decided_by || "municipality")}, ${when(r.decided_at)}</span>`;
+    const verdict = r.decision === "approved" ? `<b>Approved</b>${r.decision_note ? ": " + esc(r.decision_note) : ""}${by}`
+      : r.decision === "rework" ? `<b>Rework requested</b>${r.decision_note ? ": " + esc(r.decision_note) : ""}${by}`
+      : `<b>Awaiting verification</b>`;
+    const img = r.photo ? `<img alt="After-repair photo, submission ${i + 1}" loading="lazy" src="/api/repairs/${r.id}/photo?token=${S.token}">`
+                        : `<p class="hint">No photo (this was submitted before photos were required).</p>`;
+    return `<figure>${img}<figcaption><span class="muted">Submission ${i + 1} · ${esc(r.vendor || "vendor")} · ${when(r.submitted_at)}${r.cycle > 1 ? " · after reopening" : ""}</span>${r.note ? "<br>" + esc(r.note) : ""}<br>${verdict}</figcaption></figure>`;
+  }).join("");
+  return `<div class="review"><h3>Repair evidence</h3><div class="evid">${items}</div></div>`;
+}
+function historyHtml(t){
+  if (!t.history.length) return "";
+  const li = [...t.history].reverse().map(h => {
+    const move = h.to_status && h.from_status !== h.to_status ? `${h.from_status ? nice(h.from_status) + " → " : ""}${nice(h.to_status)}` : "";
+    const why = h.reason_code ? `${esc(REASONS[h.reason_code] || h.reason_code)}${h.reason ? ": " + esc(h.reason) : ""}` : (h.reason ? esc(h.reason) : "");
+    return `<li><b>${esc(h.label)}</b> <span class="when">${when(h.at)} · ${esc(h.actor)}</span>
+      ${move || h.vendor ? `<div class="when">${move}${h.vendor ? (move ? " · " : "") + "vendor " + esc(h.vendor) : ""}${h.prev_vendor ? " (was " + esc(h.prev_vendor) + ")" : ""}</div>` : ""}
+      ${why ? `<div>${why}</div>` : ""}</li>`;
+  }).join("");
+  return `<details class="fold"><summary>History (${t.history.length})</summary><ol class="hist">${li}</ol></details>`;
+}
+
+/* ---------- table ---------- */
+function actions(e){
+  const st = e.status;
+  if (S.role === "municipal") {
+    let h = "";
+    if (st === "new") h += `<button class="btn small" data-a="verify" data-id="${e.id}">Verify detection</button>`;
+    if (["new", "verified", "assigned", "in_progress", "rework"].includes(st)) {
+      const opts = S.vendors.map(v => `<option ${v === e.vendor ? "selected" : ""}>${esc(v)}</option>`).join("");
+      h += `<select data-v="${e.id}" aria-label="Vendor">${opts}</select>
+        <button class="btn small primary" data-a="assign" data-id="${e.id}">${e.vendor ? "Change vendor" : "Assign"}</button>`;
+    }
+    if (st === "submitted") h += `<button class="btn small primary" data-a="open" data-id="${e.id}">Review repair</button>`;
+    if (REJECTABLE.includes(st)) h += `<button class="btn small" data-a="open-reject" data-id="${e.id}">Reject detection…</button>`;
+    if (st === "rejected") h += `<button class="btn small" data-a="open" data-id="${e.id}">Restore…</button>`;
+    return `<div class="acts">${h}</div>`;
+  }
+  if (S.role === "vendor") {
+    let h = "";
+    if (st === "assigned" || st === "rework") h += `<button class="btn small" data-a="start" data-id="${e.id}">Start work</button>`;
+    if (["assigned", "in_progress", "rework"].includes(st)) h += `<button class="btn small primary" data-a="open" data-id="${e.id}">Submit repair…</button>`;
+    return `<div class="acts">${h}</div>`;
+  }
+  return "";
+}
+function drawTable(){
+  const all = S.data.events, ev = shown(), cols = S.role !== "user";
+  const nRej = all.filter(isRej).length, nAct = all.length - nRej;
+  $("#tfilter").innerHTML = nRej ? [["active", `Active (${nAct})`], ["rejected", `Rejected detections (${nRej})`], ["all", `All (${all.length})`]]
+    .map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${S.show === k}">${t}</button>`).join("") : "";
+  document.querySelectorAll("#tfilter [data-f]").forEach(b => b.onclick = () => { S.show = b.dataset.f; drawAll(false); });
+  $("#tbl").innerHTML = `<thead><tr><th>Ref</th><th>Severity (est.)</th><th>Confidence</th><th>Size %</th><th>Video time</th><th>Status</th>${S.role!=="user"?"<th>Vendor</th>":""}${cols?"<th></th>":""}</tr></thead><tbody>` +
+    ev.map(e => `<tr class="row${isRej(e) ? " rej" : ""}" tabindex="0" data-id="${e.id}" aria-selected="${e.id===S.sel}">
+      <td>E-${String(e.id).padStart(4,"0")}</td><td>${tag(e)}</td><td>${Math.round(e.conf*100)}%</td>
+      <td>${e.area_pct.toFixed(1)}</td><td>${mmss(e.t)}</td><td>${chip(e.status)}${isRej(e) && e.reject_code ? ` <span class="muted">${esc(REASONS[e.reject_code] || "")}</span>` : ""}${e.gps_ok ? "" : ' <span class="warn">no GPS</span>'}</td>
+      ${S.role!=="user" ? `<td>${esc(e.vendor||"None")}</td>` : ""}${cols ? `<td>${actions(e)}</td>` : ""}</tr>`).join("") +
+    (ev.length ? "" : `<tr><td colspan="8" class="hint">${S.data.clips.some(c=>c.status!=="done") ? "Analysing the video. Results appear here." : S.show === "rejected" ? "No rejected detections." : "No potholes were confirmed."}</td></tr>`) + `</tbody>`;
+  document.querySelectorAll("#tbl tr.row").forEach(r => {
+    const go = () => select(+r.dataset.id);
+    r.onclick = ev => { if (!ev.target.closest(".acts")) go(); };
+    r.onkeydown = ev => { if (ev.key === "Enter" && !ev.target.closest(".acts")) go(); };
+  });
+  document.querySelectorAll("#tbl [data-a]").forEach(b => b.onclick = async ev => {
+    ev.stopPropagation(); const id = +b.dataset.id, a = b.dataset.a;
+    try {
+      if (a === "open") { select(id, true); return; }                       // evidence and decisions are in the panel
+      if (a === "open-reject") { S.openReject = id; select(id, true); return; }
+      if (a === "assign") {
+        const v = document.querySelector(`[data-v="${id}"]`).value, e = S.data.events.find(x => x.id === id);
+        await post(`/api/events/${id}/assign`, {vendor: v});
+        toast(e && e.vendor === v && e.status !== "new" && e.status !== "verified" ? v + " is already assigned" : (e && e.vendor ? "Vendor changed to " : "Assigned to ") + v);
+      }
+      else if (a === "verify") { await post(`/api/events/${id}/verify`, {}); toast("Detection verified"); }
+      else if (a === "start") { await post(`/api/events/${id}/start`, {}); toast("Work started"); }
+      delete TRAIL[id];
+      await loadList(); drawAll(false);
+    } catch (e) { toast(e.message); }
+  });
+}
+
+
+/* ---------- upload: check the GPS first, then choose the alignment, then analyse ---------- */
+let PRE = null, pmap = null, play = null, SYNC = null;
+const fmtS = x => x == null ? "unknown" : x >= 3600 ? `${Math.floor(x/3600)} h ${Math.round(x%3600/60)} min` : x >= 60 ? `${Math.floor(x/60)} min ${Math.round(x%60)} s` : `${Math.round(x)} s`;
+function previewMap(){
+  if (!pmap) { pmap = L.map("pmap"); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(pmap); play = L.layerGroup().addTo(pmap); }
+  setTimeout(() => pmap.invalidateSize(), 50);
+}
+function drawPreview(offset){
+  /* offset: GPS-log start counted from video start, or null. Track time t is video time t + offset. */
+  play.clearLayers(); const segs = PRE.gps.segments, vd = PRE.video.duration_s, all = [];
+  segs.forEach((sg, i) => {
+    const pts = sg.map(p => [p[1], p[2]]); all.push(...pts);
+    if (pts.length > 1) L.polyline(pts, {color:"#8a979f", weight:6, opacity:.9}).addTo(play);
+    if (offset != null && vd) {
+      let run = [];
+      const flush = () => { if (run.length > 1) L.polyline(run, {color:"#2457d6", weight:6, opacity:1}).addTo(play); run = []; };
+      sg.forEach(p => { const tv = p[0] + offset; if (tv >= 0 && tv <= vd) run.push([p[1], p[2]]); else flush(); }); flush();
+    }
+    if (i > 0) { const prev = segs[i-1][segs[i-1].length-1], gs = Math.round(sg[0][0] - prev[0]);
+      [[prev, "GPS missing from here"], [sg[0], `GPS resumes after ${gs} s`]].forEach(([p, tip]) =>
+        L.circleMarker([p[1], p[2]], {radius:5, color:"#fff", fillColor:"#c62839", fillOpacity:1, weight:2}).bindTooltip(tip).addTo(play)); }
+  });
+  if (segs.length) { const f = segs[0][0], l = segs[segs.length-1][segs[segs.length-1].length-1];
+    L.circleMarker([f[1], f[2]], {radius:6, color:"#fff", fillColor:"#0b6b4f", fillOpacity:1, weight:2}).bindTooltip("GPS start").addTo(play);
+    L.circleMarker([l[1], l[2]], {radius:6, color:"#fff", fillColor:"#c62839", fillOpacity:1, weight:2}).bindTooltip("GPS end").addTo(play); }
+  if (all.length && !drawPreview.fit) { pmap.fitBounds(all, {padding:[20,20]}); drawPreview.fit = true; }
+}
+function chosen(){ const r = document.querySelector("input[name=sy]:checked"); return r ? r.value : null; }
+function chosenOffset(){
+  const k = chosen(); if (!k) return null;
+  if (k === "manual") { const v = $("#syman").value; return v === "" || !isFinite(+v) ? null : +v; }
+  const o = SYNC.options.find(x => x.key === k); return o ? o.offset_s : null;
+}
+function updateStart(){
+  const k = chosen(), off = chosenOffset();
+  $("#gstart").disabled = !k || off == null;
+  drawPreview(off);
+}
+function showCheck(pre){
+  PRE = pre; SYNC = pre.sync; drawPreview.fit = false;
+  const g = pre.gps, v = pre.video;
+  $("#gstats").innerHTML = [`<span><b>${fmtS(g.duration_s)}</b> GPS</span>`, `<span><b>${g.valid_points}</b> points</span>`, `<span><b>${(g.distance_km||0).toFixed(2)}</b> km</span>`,
+    `<span>video <b>${fmtS(v.duration_s)}</b></span>`, g.gap_count ? `<span><b>${g.gap_count}</b> gap(s)</span>` : ""].join("") +
+    `<span style="flex-basis:100%">GPS start ${g.start_text ? esc(g.start_text) : "has no clock time"}; end ${g.end_text ? esc(g.end_text) : "unknown"}. Video recorded ${v.start_text ? esc(v.start_text) : "at an unknown time (the file does not say)"}.</span>`;
+  $("#gwarn").innerHTML = (pre.warnings || []).map(w => `<p class="gwarn">${esc(w)}</p>`).join("");
+  $("#syncopts").innerHTML = SYNC.options.map(o => {
+    const cov = o.covers == null ? "" : ` Covers ${Math.round(o.covers * 100)}% of the video.`;
+    const man = o.key === "manual" ? `<input type="number" step="0.1" id="syman" placeholder="seconds, e.g. -30" aria-label="Offset in seconds">` : "";
+    return `<label class="sopt${o.available ? "" : " off"}"><input type="radio" name="sy" value="${o.key}" ${o.available ? "" : "disabled"} ${SYNC.default === o.key ? "checked" : ""}>${esc(o.label)}
+      ${o.offset_s != null && o.key !== "manual" ? `<span class="sd">GPS log starts ${Math.abs(o.offset_s)} s ${o.offset_s >= 0 ? "after" : "before"} the video.${cov}</span>` : ""}
+      ${o.detail ? `<span class="sd">${esc(o.detail)}</span>` : ""}${!o.available && o.why_not ? `<span class="sw">Not available: ${esc(o.why_not)}</span>` : ""}
+      ${o.warning ? `<span class="sw">${esc(o.warning)}</span>` : ""}${man}</label>`;
+  }).join("");
+  document.querySelectorAll("input[name=sy]").forEach(r => r.onchange = updateStart);
+  const m = $("#syman"); if (m) { m.oninput = () => { document.querySelector("input[value=manual]").checked = true; updateStart(); }; }
+  $("#gerr").textContent = ""; $("#gpscheck").hidden = false; previewMap(); updateStart();
+  $("#gpscheck").scrollIntoView({block: "nearest"});
+}
+function hideCheck(){ $("#gpscheck").hidden = true; PRE = null; $("#ub").disabled = false; }
+$("#gcancel").onclick = async () => {
+  if (!PRE || $("#gcancel").disabled) return;
+  $("#gcancel").disabled = true; $("#gstart").disabled = true; $("#gerr").textContent = "";
+  try {
+    const r = await api(`/api/clips/${PRE.clip_id}`, {method: "DELETE"});      // removes the stored video and the checked GPS data
+    if (r.survey_removed && S.sid === PRE.survey_id) { S.sid = null; S.data = null; }
+    hideCheck(); $("#uf").reset(); toast("Upload cancelled and removed. Nothing was analysed.");
+  } catch (e) {
+    if (e.message === "Clip not found.") { hideCheck(); toast("That upload was already removed."); }      // e.g. cleaned up automatically
+    else { $("#gerr").textContent = "Could not cancel: " + e.message + " The upload is still waiting; try again."; updateStart(); }
+  }
+  $("#gcancel").disabled = false;
+  try { await loadList(); if (!S.sid) drawAll(false); } catch (e) {}
+};
+$("#gstart").onclick = async () => {
+  const key = chosen(), off = chosenOffset(); if (!PRE || !key || off == null || $("#gstart").disabled) return;
+  $("#gstart").disabled = true; $("#gcancel").disabled = true; $("#gerr").textContent = "";
+  try {
+    const sid = PRE.survey_id;
+    await api(`/api/clips/${PRE.clip_id}/start`, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({sync: key, offset_s: key === "manual" ? off : null})});
+    toast("Analysis has started."); $("#uf").reset(); hideCheck(); S.sid = sid; S.data = null; await loadList(); await refresh(); drawAll(true);
+  } catch (e) { $("#gerr").textContent = "Could not start: " + e.message; updateStart(); }
+  $("#gcancel").disabled = false;
+};
+$("#uf").onsubmit = ev => {
+  ev.preventDefault(); $("#uerr").textContent = "";
+  if (PRE) { $("#uerr").textContent = "Finish or cancel the upload that is waiting below first."; return; }
+  const fd = new FormData(); fd.append("video", $("#uv").files[0]); fd.append("gps_log", $("#ug").files[0]);
+  const btn = $("#ub"), bar = $("#upg"); btn.disabled = true; bar.hidden = false;
+  (async () => {
+    let keep = false, made = null;
+    try {
+      const name = $("#un").value.trim();
+      let sid = (S.sid && S.data && S.data.survey.owner === S.user && !name) ? S.sid : null;
+      if (!sid) {
+        if (!name) throw new Error("Enter a survey name, or open one of your surveys first to add a clip to it."); const f = new FormData(); f.append("name", name);
+        const sr = await fetch("/api/surveys", {method:"POST", headers:{Authorization:"Bearer "+S.token}, body:f}); const sj = await sr.json().catch(() => ({}));
+        if (!sr.ok || !sj.id) throw new Error("Could not create the survey: " + (sj.detail || sr.statusText)); sid = made = sj.id; }
+      const pre = await new Promise((ok, bad) => {
+        const x = new XMLHttpRequest(); x.open("POST", `/api/surveys/${sid}/clips/stage`); x.setRequestHeader("Authorization", "Bearer " + S.token);
+        x.upload.onprogress = p => { if (p.lengthComputable) bar.firstChild.style.width = (p.loaded / p.total * 100) + "%"; };
+        x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText || "{}"); } catch (e) {}
+          x.status < 300 ? ok(j) : bad(new Error(typeof j.detail === "string" ? j.detail : x.statusText || "Upload failed")); };
+        x.onerror = () => bad(new Error("The upload was interrupted.")); x.send(fd);
+      });
+      pre.survey_id = sid; keep = true; showCheck(pre); await loadList();
+    } catch (e) {
+      $("#uerr").textContent = e.message;
+      if (made) { try { await api(`/api/surveys/${made}`, {method: "DELETE"}); } catch (x) {} }      // do not leave an empty survey behind
+    }
+    btn.disabled = keep; bar.hidden = true; bar.firstChild.style.width = "0";
+  })();
+};
+
+/* ---------- boot ---------- */
+(async () => { if (S.token) { try { await start(); return; } catch (e) {} } showLogin(); })();
+</script>
+</body>
+</html>
